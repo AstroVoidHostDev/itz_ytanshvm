@@ -21,43 +21,63 @@ cat << "EOF"
 ╚═╝   ╚═╝   ╚══════╝        ╚═╝      ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝
 EOF
 echo -e "${RESET}"
-echo -e "${BOLD}🚀 ITZ_YTANSH DOCKER VM CREATOR (NON-KVM)${RESET}"
+echo -e "${BOLD}🚀 ITZ_YTANSH DOCKER VM CREATOR • PRO EDITION${RESET}"
 echo
 }
 
-# ================= DOCKER CHECK =================
+# ================= DOCKER INSTALL =================
 if ! command -v docker &>/dev/null; then
   echo -e "${YELLOW}🐳 Installing Docker...${RESET}"
   curl -fsSL https://get.docker.com | sh
-  systemctl start docker
   systemctl enable docker
+  systemctl start docker
 fi
 
 # ================= FUNCTIONS =================
 create_vm() {
+  echo -e "${CYAN}🛠 CREATE NEW VM${RESET}"
+
   read -p "🆔 VM Name: " name
+  read -p "👤 Username: " user
+  read -s -p "🔑 Password: " pass
+  echo
   read -p "📦 OS (ubuntu/debian/alpine): " os
-  read -p "🧠 RAM (e.g. 512m / 1g): " ram
-  read -p "⚙️ CPU (e.g. 0.5 / 1): " cpu
-  read -p "🌐 Host Port (SSH-like): " port
+  read -p "🧠 RAM (512m / 1g): " ram
+  read -p "⚙️ CPU (0.5 / 1): " cpu
+  read -p "🌐 Host Port (SSH): " port
 
   image="ubuntu:22.04"
   [[ "$os" == "debian" ]] && image="debian:12"
   [[ "$os" == "alpine" ]] && image="alpine:latest"
 
-  echo -e "${YELLOW}🚧 Creating container...${RESET}"
+  volume="vm_${name}_data"
+
+  docker volume create "$volume" >/dev/null
+
+  echo -e "${YELLOW}🚧 Creating VM...${RESET}"
 
   docker run -dit \
     --name "$name" \
-    --memory="$ram" \
-    --cpus="$cpu" \
+    --hostname "$name" \
+    --memory "$ram" \
+    --cpus "$cpu" \
+    --restart unless-stopped \
     -p "$port:22" \
+    -v "$volume:/data" \
     "$image" \
-    sh -c "apt update 2>/dev/null || true; apt install -y openssh-server sudo 2>/dev/null || true; mkdir /run/sshd; echo root:itzytansh | chpasswd; /usr/sbin/sshd -D"
+    sh -c "
+      apk add openssh sudo >/dev/null 2>&1 || \
+      (apt update && apt install -y openssh-server sudo);
+      useradd -m $user || true;
+      echo '$user:$pass' | chpasswd;
+      echo '$user ALL=(ALL) NOPASSWD:ALL' >> /etc/sudoers;
+      mkdir -p /run/sshd;
+      /usr/sbin/sshd -D
+    "
 
-  echo -e "${GREEN}✅ VM CREATED!${RESET}"
-  echo -e "🔐 Login: ssh root@YOUR_IP -p $port"
-  echo -e "🔑 Password: itzytansh"
+  echo -e "${GREEN}✅ VM CREATED SUCCESSFULLY${RESET}"
+  echo -e "🔗 SSH: ssh $user@YOUR_IP -p $port"
+  echo -e "📁 Data Folder: /data (persistent)"
 }
 
 start_vm() {
@@ -73,6 +93,8 @@ stop_vm() {
 delete_vm() {
   read -p "❌ VM Name: " name
   docker rm -f "$name"
+  docker volume rm "vm_${name}_data" 2>/dev/null || true
+  echo -e "${GREEN}🗑 VM Deleted${RESET}"
 }
 
 console_vm() {
@@ -83,7 +105,7 @@ console_vm() {
 # ================= MENU =================
 while true; do
   header
-  echo "1️⃣ Create Docker VM"
+  echo "1️⃣ Create VM"
   echo "2️⃣ Start VM"
   echo "3️⃣ Stop VM"
   echo "4️⃣ VM Console"
@@ -101,6 +123,6 @@ while true; do
     5) delete_vm ;;
     6) docker ps -a ;;
     0) exit ;;
-    *) echo "❌ Invalid"; sleep 1 ;;
+    *) echo -e "${RED}❌ Invalid option${RESET}"; sleep 1 ;;
   esac
 done
